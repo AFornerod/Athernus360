@@ -1,0 +1,464 @@
+// ============================================
+// ATHERNUS360 - DATABASE DIAGRAM v2.2
+// Para: https://dbdiagram.io
+// ============================================
+
+// Instrucciones:
+// 1. Ir a https://dbdiagram.io/d
+// 2. Copiar TODO este contenido
+// 3. Pegar en el editor
+// 4. Click "Export" para descargar como imagen/PDF
+
+// ============================================
+// MÓDULO: EMPRESAS Y ORGANIZACIÓN
+// ============================================
+
+Table empresas {
+  id uuid [pk]
+  nombre varchar(255)
+  slug varchar(255) [unique]
+  industria varchar(100)
+  rango_tamano varchar(50)
+  pais varchar(2)
+  esta_activa boolean
+  creado_en timestamp
+  
+  Indexes {
+    slug
+    esta_activa
+  }
+}
+
+Table areas_empresa {
+  id uuid [pk]
+  empresa_id uuid [ref: > empresas.id]
+  nombre varchar(255)
+  area_padre_id uuid [ref: > areas_empresa.id]
+  esta_activa boolean
+  creado_en timestamp
+}
+
+Table equipos_empresa {
+  id uuid [pk]
+  empresa_id uuid [ref: > empresas.id]
+  nombre varchar(255)
+  lider_equipo_persona_id uuid [ref: > personas.id]
+  area_id uuid [ref: > areas_empresa.id]
+  esta_activo boolean
+  creado_en timestamp
+  
+  Indexes {
+    empresa_id
+    area_id
+  }
+}
+
+// ============================================
+// MÓDULO: PERSONAS
+// ============================================
+
+Table personas {
+  id uuid [pk]
+  empresa_id uuid [ref: > empresas.id]
+  usuario_id uuid [ref: - usuarios.id]
+  nombre varchar(100)
+  apellido varchar(100)
+  email varchar(255)
+  tipo_persona varchar(20) [note: 'coach, lider, individual, colaborador']
+  tipo_coach varchar(20) [note: 'interno, externo']
+  cargo varchar(100)
+  area_id uuid [ref: > areas_empresa.id]
+  equipo_id uuid [ref: > equipos_empresa.id]
+  disponible_coaching boolean
+  esta_activo boolean
+  creado_en timestamp
+  
+  Indexes {
+    email
+    tipo_persona
+    equipo_id
+  }
+}
+
+// ============================================
+// MÓDULO: USUARIOS Y AUTENTICACIÓN
+// ============================================
+
+Table usuarios {
+  id uuid [pk]
+  email varchar(255) [unique]
+  hash_contrasena varchar(255)
+  nombre varchar(100)
+  apellido varchar(100)
+  rol varchar(20) [note: 'super_admin, admin_empresa, admin_equipo, coach, colaborador']
+  empresa_id uuid [ref: > empresas.id]
+  persona_id uuid [ref: - personas.id]
+  esta_activo boolean
+  creado_en timestamp
+  
+  Indexes {
+    email
+    rol
+    empresa_id
+  }
+}
+
+Table sesiones_usuario {
+  id uuid [pk]
+  usuario_id uuid [ref: > usuarios.id]
+  token varchar(500) [unique]
+  expira_en timestamp
+  creado_en timestamp
+}
+
+Table permisos {
+  id uuid [pk]
+  rol varchar(20)
+  recurso varchar(50)
+  accion varchar(20)
+  alcance varchar(20) [note: 'propio, equipo, miembros_equipo, empresa, todos']
+  tipo_entidad varchar(50)
+  esta_activo boolean
+  
+  Indexes {
+    rol
+    recurso
+    alcance
+  }
+}
+
+// ============================================
+// MÓDULO: ASIGNACIONES COACHING (NUEVO v2.2)
+// ============================================
+
+Table asignaciones_admin_equipo {
+  id uuid [pk]
+  usuario_id uuid [ref: > usuarios.id]
+  equipo_id uuid [ref: > equipos_empresa.id]
+  empresa_id uuid [ref: > empresas.id]
+  puede_ver_resultados_individuales_miembros boolean [note: 'ACCESO TOTAL']
+  puede_ver_sesiones_coaching_miembros boolean [note: 'ACCESO TOTAL']
+  esta_activa boolean
+  creado_en timestamp
+  
+  Indexes {
+    usuario_id
+    equipo_id
+    esta_activa
+  }
+  
+  Note: '''
+  NUEVO en v2.2
+  Admin Equipo tiene ACCESO TOTAL a:
+  - Resultados individuales de miembros
+  - Planes de acción individuales
+  - Sesiones y notas coach-coachee
+  '''
+}
+
+Table asignaciones_coach_organizacion {
+  id uuid [pk]
+  coach_persona_id uuid [ref: > personas.id]
+  empresa_id uuid [ref: > empresas.id]
+  objetivo_coaching text
+  fecha_inicio date
+  fecha_fin_planeada date
+  estado varchar(20)
+  total_sesiones_planeadas int
+  total_sesiones_realizadas int
+  creado_en timestamp
+  
+  Indexes {
+    coach_persona_id
+    empresa_id
+    estado
+  }
+}
+
+Table asignaciones_coach_equipo {
+  id uuid [pk]
+  coach_persona_id uuid [ref: > personas.id]
+  equipo_id uuid [ref: > equipos_empresa.id]
+  empresa_id uuid [ref: > empresas.id]
+  objetivo_coaching text
+  fecha_inicio date
+  estado varchar(20)
+  total_sesiones_planeadas int
+  total_sesiones_realizadas int
+  creado_en timestamp
+  
+  Indexes {
+    coach_persona_id
+    equipo_id
+    estado
+  }
+}
+
+Table asignaciones_coach_individual {
+  id uuid [pk]
+  coach_persona_id uuid [ref: > personas.id]
+  coachee_persona_id uuid [ref: > personas.id]
+  empresa_id uuid [ref: > empresas.id]
+  objetivo_coaching text
+  fecha_inicio date
+  estado varchar(20)
+  total_sesiones_planeadas int
+  total_sesiones_realizadas int
+  creado_en timestamp
+  
+  Indexes {
+    coach_persona_id
+    coachee_persona_id
+    estado
+  }
+}
+
+Table sesiones_coaching {
+  id uuid [pk]
+  tipo_sesion varchar(20) [note: 'organizacional, equipo, individual']
+  asignacion_organizacion_id uuid [ref: > asignaciones_coach_organizacion.id]
+  asignacion_equipo_id uuid [ref: > asignaciones_coach_equipo.id]
+  asignacion_individual_id uuid [ref: > asignaciones_coach_individual.id]
+  titulo varchar(255)
+  fecha_programada timestamp
+  duracion_minutos int
+  estado varchar(20)
+  notas_sesion text [note: 'Privadas - accesibles por admin_equipo']
+  proxima_sesion_id uuid [ref: > sesiones_coaching.id]
+  creado_en timestamp
+  
+  Indexes {
+    tipo_sesion
+    fecha_programada
+    estado
+  }
+}
+
+Table competencias_persona {
+  id uuid [pk]
+  persona_id uuid [ref: > personas.id]
+  competencia varchar(100)
+  dimension varchar(20) [note: 'cuerpo, mente, alma']
+  subdimension varchar(50)
+  nivel_actual int [note: '1-5']
+  nivel_objetivo int [note: '1-5']
+  fecha_evaluacion date
+  creado_en timestamp
+  
+  Indexes {
+    persona_id
+    competencia
+    dimension
+  }
+}
+
+Table objetivos_desarrollo {
+  id uuid [pk]
+  persona_id uuid [ref: > personas.id]
+  asignacion_organizacion_id uuid [ref: > asignaciones_coach_organizacion.id]
+  asignacion_equipo_id uuid [ref: > asignaciones_coach_equipo.id]
+  asignacion_individual_id uuid [ref: > asignaciones_coach_individual.id]
+  titulo varchar(255)
+  descripcion text
+  estado varchar(20)
+  progreso_porcentaje int
+  fecha_objetivo date
+  creado_en timestamp
+  
+  Indexes {
+    persona_id
+    estado
+  }
+}
+
+// ============================================
+// MÓDULO: DIAGNÓSTICOS
+// ============================================
+
+Table diagnosticos {
+  id uuid [pk]
+  empresa_id uuid [ref: > empresas.id]
+  creado_por_usuario_id uuid [ref: > usuarios.id]
+  nombre varchar(255)
+  tipo_test varchar(20) [note: 'organizacional, equipo, lider, individual']
+  equipo_id uuid [ref: > equipos_empresa.id]
+  persona_id uuid [ref: > personas.id]
+  asignacion_organizacion_id uuid [ref: > asignaciones_coach_organizacion.id]
+  asignacion_equipo_id uuid [ref: > asignaciones_coach_equipo.id]
+  asignacion_individual_id uuid [ref: > asignaciones_coach_individual.id]
+  estado varchar(20)
+  completado_en timestamp
+  creado_en timestamp
+  
+  Indexes {
+    empresa_id
+    tipo_test
+    estado
+  }
+}
+
+Table invitaciones_diagnostico {
+  id uuid [pk]
+  diagnostico_id uuid [ref: > diagnosticos.id]
+  email varchar(255)
+  persona_id uuid [ref: > personas.id]
+  invitado_por_usuario_id uuid [ref: > usuarios.id]
+  token varchar(255) [unique]
+  estado varchar(20)
+  creado_en timestamp
+  
+  Indexes {
+    diagnostico_id
+    token
+    estado
+  }
+}
+
+Table preguntas_diagnostico {
+  id uuid [pk]
+  numero_pregunta int [unique]
+  texto_pregunta text
+  dimension varchar(20)
+  subdimension varchar(50)
+  competencia varchar(100)
+  esta_activa boolean
+  
+  Indexes {
+    dimension
+    competencia
+  }
+}
+
+Table respuestas_diagnostico {
+  id uuid [pk]
+  invitacion_diagnostico_id uuid [ref: > invitaciones_diagnostico.id]
+  pregunta_id uuid [ref: > preguntas_diagnostico.id]
+  puntuacion int [note: '1-5']
+  creado_en timestamp
+  
+  Indexes {
+    invitacion_diagnostico_id
+    pregunta_id
+  }
+}
+
+Table resultados_diagnostico {
+  id uuid [pk]
+  diagnostico_id uuid [ref: - diagnosticos.id]
+  puntuacion_general decimal
+  nivel_madurez varchar(20) [note: 'nivel_1 a nivel_5']
+  puntuacion_cuerpo decimal
+  puntuacion_mente decimal
+  puntuacion_alma decimal
+  calculado_en timestamp
+  
+  Indexes {
+    diagnostico_id
+    nivel_madurez
+  }
+}
+
+// ============================================
+// MÓDULO: PLANES DE ACCIÓN
+// ============================================
+
+Table items_accion {
+  id uuid [pk]
+  diagnostico_id uuid [ref: > diagnosticos.id]
+  empresa_id uuid [ref: > empresas.id]
+  creado_por_usuario_id uuid [ref: > usuarios.id]
+  equipo_id uuid [ref: > equipos_empresa.id]
+  persona_id uuid [ref: > personas.id]
+  asignacion_organizacion_id uuid [ref: > asignaciones_coach_organizacion.id]
+  asignacion_equipo_id uuid [ref: > asignaciones_coach_equipo.id]
+  asignacion_individual_id uuid [ref: > asignaciones_coach_individual.id]
+  titulo varchar(255)
+  dimension varchar(20)
+  competencia varchar(100)
+  tipo_item varchar(20) [note: 'organizacional, equipo, individual']
+  asignado_a_persona_id uuid [ref: > personas.id]
+  estado varchar(20)
+  prioridad varchar(10)
+  progreso_porcentaje int
+  fecha_vencimiento date
+  creado_en timestamp
+  
+  Indexes {
+    empresa_id
+    asignado_a_persona_id
+    estado
+    tipo_item
+  }
+}
+
+Table check_ins_item_accion {
+  id uuid [pk]
+  item_accion_id uuid [ref: > items_accion.id]
+  usuario_id uuid [ref: > usuarios.id]
+  persona_id uuid [ref: > personas.id]
+  estado_anterior varchar(20)
+  estado_nuevo varchar(20)
+  progreso_nuevo int
+  comentario text
+  creado_en timestamp
+  
+  Indexes {
+    item_accion_id
+    creado_en
+  }
+}
+
+Table comentarios_item_accion {
+  id uuid [pk]
+  item_accion_id uuid [ref: > items_accion.id]
+  usuario_id uuid [ref: > usuarios.id]
+  persona_id uuid [ref: > personas.id]
+  comentario text
+  es_privado boolean
+  creado_en timestamp
+  
+  Indexes {
+    item_accion_id
+  }
+}
+
+// ============================================
+// GRUPOS VISUALES
+// ============================================
+
+TableGroup "Empresas y Organización" {
+  empresas
+  areas_empresa
+  equipos_empresa
+}
+
+TableGroup "Personas y Usuarios" {
+  personas
+  usuarios
+  sesiones_usuario
+  permisos
+}
+
+TableGroup "Coaching Multi-Nivel" {
+  asignaciones_admin_equipo
+  asignaciones_coach_organizacion
+  asignaciones_coach_equipo
+  asignaciones_coach_individual
+  sesiones_coaching
+  competencias_persona
+  objetivos_desarrollo
+}
+
+TableGroup "Diagnósticos" {
+  diagnosticos
+  invitaciones_diagnostico
+  preguntas_diagnostico
+  respuestas_diagnostico
+  resultados_diagnostico
+}
+
+TableGroup "Planes de Acción" {
+  items_accion
+  check_ins_item_accion
+  comentarios_item_accion
+}
